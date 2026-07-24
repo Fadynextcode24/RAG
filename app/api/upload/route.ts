@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import supabase from "../../../lib/supabaseClient";
+
 const pdfParse = require("pdf-parse/lib/pdf-parse.js");
 
 function chunkText(text: string, chunkSize: number = 500) {
@@ -29,15 +31,34 @@ export async function POST(req: Request) {
     const parsedPdf = await pdfParse(buffer);
     const chunks = chunkText(parsedPdf.text);
 
+    const rows = chunks.map((chunk, index) => ({
+      filename: file.name,
+      content: chunk,
+      chunk_index: index,
+    }));
+
+    const { error } = await supabase
+      .from("document_chunks")
+      .insert(rows);
+
+    if (error) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: 500 }
+      );
+    }
+
     return NextResponse.json({
-      message: "PDF text extracted and chunked successfully",
+      message: "PDF text extracted, chunked, and saved successfully",
       filename: file.name,
       chunkCount: chunks.length,
       firstChunk: chunks[0],
     });
   } catch (err: any) {
+    console.error("UPLOAD ERROR FULL:", err);
+
     return NextResponse.json(
-      { error: err.message },
+      { error: err?.message || "Unknown upload error" },
       { status: 500 }
     );
   }
